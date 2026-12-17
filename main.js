@@ -437,7 +437,7 @@ function frame() {
   const speed = running ? RUN_SPEED : WALK_SPEED;
 
   fwd.set(Math.sin(camYaw), 0, Math.cos(camYaw));
-  right.set(Math.cos(camYaw), 0, -Math.sin(camYaw));
+  right.set(-Math.cos(camYaw), 0, Math.sin(camYaw));   // screen right: the camera sits behind her, looking along fwd
   move.set(0, 0, 0).addScaledVector(fwd, inz).addScaledVector(right, inx);
   const moving = move.lengthSq() > 0.001 && ready;
   if (moving) {
@@ -490,9 +490,12 @@ function frame() {
 }
 // smooth loop when visible; setInterval fallback keeps rendering when the tab
 // is hidden (rAF is paused while hidden) so screenshots/headless capture work.
-function raf() { frame(); if (!document.hidden) requestAnimationFrame(raf); }
-requestAnimationFrame(raf);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) requestAnimationFrame(raf); });
+// rafId is the one pending frame, so coming back to the tab never starts a second loop.
+let rafId = 0;
+function raf() { frame(); rafId = document.hidden ? 0 : requestAnimationFrame(raf); }
+function startLoop() { cancelAnimationFrame(rafId); rafId = requestAnimationFrame(raf); }
+startLoop();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) startLoop(); });
 setInterval(() => { if (document.hidden) frame(); }, 60);
 
 window.__lb = { setFaceOffset: (d) => { MODEL_FACE_OFF = d * Math.PI / 180; }, player, camera,
