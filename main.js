@@ -7,8 +7,9 @@ import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 const WORLD_RADIUS   = 95;
 const TARGET_HEIGHT  = 1.7;      // storybook scale — smaller, grounded
 let   MODEL_FACE_OFF = 0;        // tuned after first look
-const WALK_SPEED     = 4.2;
-const RUN_SPEED      = 7.6;
+const WALK_SPEED     = 3.0;      // slow enough for her short legs to keep up
+const RUN_SPEED      = 4.8;
+const WALK_STRIDE    = 0.70;     // ground one walk cycle (two steps) covers, in model units
 const TURN_LERP      = 0.18;
 const CAM_DIST       = 4.2;      // pulled in so she fills the screen
 const CAM_HEIGHT     = 2.1;
@@ -249,6 +250,7 @@ let heading = 0, camYaw = 0, vy = 0, grounded = true, moveAmt = 0;
 let camOrbit = 0, dragging = false, lastX = 0, ready = false;
 let mixer = null, walkAction = null, idleAction = null;
 let groundBones = [], SOLE_OFFSET = 0;          // foot-to-floor pinning
+let walkStride = WALK_STRIDE;                   // the same in world units, set once the model is scaled
 let modelRoot = null, fitCountdown = -1;        // deferred scale/ground (skinned matrices settle a few frames in)
 const _gv = new THREE.Vector3();
 const _wb = new THREE.Box3(), _tb = new THREE.Box3(), _sz = new THREE.Vector3(), _ctr = new THREE.Vector3();
@@ -268,6 +270,7 @@ function worldBoxOf(root) {
 function fitAndGround(root) {
   worldBoxOf(root).getSize(_sz);
   if (_sz.y > 1e-4) root.scale.multiplyScalar(TARGET_HEIGHT / _sz.y);
+  walkStride = WALK_STRIDE * root.scale.x;
   worldBoxOf(root).getCenter(_ctr);
   root.position.x -= _ctr.x; root.position.z -= _ctr.z;
   root.position.y -= worldBoxOf(root).min.y;
@@ -464,7 +467,11 @@ function frame() {
 
   // blend idle <-> walk on the real skeleton
   if (mixer) {
-    if (walkAction) { walkAction.setEffectiveWeight(moveAmt); walkAction.timeScale = running ? 1.55 : 1.1; }
+    if (walkAction) {
+      walkAction.setEffectiveWeight(moveAmt);
+      // step exactly as fast as she moves, so the planted foot stays put; hold the pose when she stops
+      walkAction.timeScale = moving ? speed * walkAction.getClip().duration / walkStride : 0;
+    }
     if (idleAction) idleAction.setEffectiveWeight(1 - moveAmt);
     mixer.update(dt);
     // pin the planted (lowest) foot's sole to the floor — kills any float/bob
